@@ -128,6 +128,50 @@ Supports templates from **4+ banks**: Bank of India, SBI, HDFC, ICICI
 | Code Gen | Lombok |
 | Simulator | Python 3 + Requests |
 
+## ☁️ Deployment Guide (Render)
+
+### Step 1: Create a PostgreSQL Database
+You can use **[Neon.tech](https://neon.tech)** (100% free PostgreSQL) or Render's PostgreSQL service:
+1. Create a database on [Neon.tech](https://neon.tech) or Render.
+2. Note your JDBC connection details:
+   - **JDBC URL**: `jdbc:postgresql://<host>/<database>?sslmode=require`
+   - **Username**: `<username>`
+   - **Password**: `<password>`
+
+### Step 2: Deploy FinSight-Server (Backend) on Render
+1. Go to [Render Dashboard](https://dashboard.render.com/) and click **New + > Web Service**.
+2. Connect your GitHub repository `FinSight-Server`.
+3. Configure the service:
+   - **Name**: `finsight-server`
+   - **Runtime**: `Docker` (or `Java` with build command `./mvnw clean package -DskipTests` and start command `java -Dserver.port=$PORT -jar target/backend-0.0.1-SNAPSHOT.jar`)
+   - **Plan**: `Free`
+4. Add **Environment Variables**:
+   | Key | Value / Example |
+   |-----|-----------------|
+   | `SPRING_DATASOURCE_URL` | `jdbc:postgresql://<neon-host>/<db>?sslmode=require` |
+   | `SPRING_DATASOURCE_USERNAME` | `<db-username>` |
+   | `SPRING_DATASOURCE_PASSWORD` | `<db-password>` |
+   | `SPRING_JPA_HIBERNATE_DDL_AUTO` | `update` |
+   | `JAVA_TOOL_OPTIONS` | `-Xmx380m -Xms256m` |
+5. Click **Create Web Service**.
+6. Once deployed, test your health check at: `https://<your-service>.onrender.com/api/health`
+
+---
+
+## 🐳 Self-Hosted Deployment (Docker Compose)
+
+To run the entire backend and a PostgreSQL database locally or on a VPS:
+
+```bash
+docker-compose up -d --build
+```
+
+- Backend runs at: `http://localhost:8080`
+- PostgreSQL runs at: `localhost:5432`
+
+---
+
 ## 📄 License
 
 MIT License — see [LICENSE](LICENSE) for details.
+
