@@ -17,9 +17,9 @@ services:
         sync: false
       - key: SPRING_JPA_HIBERNATE_DDL_AUTO
         value: update
-      - key: FINSIGHT_DEMO_SEED
-        value: "true"
-      - key: FINSIGHT_DEMO_READ_ONLY
-        value: "true"
+      - key: JWT_SECRET
+        generateValue: true # Render makes a random value once and keeps it
+      - key: FINSIGHT_ADMIN_EMAIL
+        sync: false # optional: the email that becomes ADMIN when it signs up
       - key: JAVA_TOOL_OPTIONS
         value: -Xmx380m -Xms256m

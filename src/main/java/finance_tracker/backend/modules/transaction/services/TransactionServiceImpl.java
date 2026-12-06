@@ -9,7 +9,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.stream.Collectors;
 import java.util.UUID;
 
 @Service
@@ -30,14 +29,15 @@ public class TransactionServiceImpl implements TransactionService {
                 .build();
     }
 
-    private Transaction convertToEntity(TransactionDTO dto) {
+    private Transaction convertToEntity(UUID userId, TransactionDTO dto) {
         return Transaction.builder()
-                .description(dto.getDescription())
+                .description(dto.getDescription().trim())
                 .type(dto.getType())
                 .paymentMethod(dto.getPaymentMethod())
                 .category(normalizeCategory(dto.getCategory()))
                 .amount(dto.getAmount())
                 .date(dto.getDate())
+                .userId(userId)
                 .build();
     }
 
@@ -46,65 +46,53 @@ public class TransactionServiceImpl implements TransactionService {
         return "Other".equalsIgnoreCase(category) ? "Others" : category;
     }
 
-    @Override
-    public TransactionDTO addTransaction(TransactionDTO transactionDTO) {
-        Transaction saved = transactionRepository.save(convertToEntity(transactionDTO));
-        return convertToDTO(saved);
-    }
-
-    @Override
-    public TransactionDTO getTransactionById(String id) {
-        return transactionRepository.findById(UUID.fromString(id))
-                .map(this::convertToDTO)
+    // Another user's transaction looks exactly like a missing one: 404, never 403
+    private Transaction findOwned(UUID userId, String id) {
+        return transactionRepository.findByIdAndUserId(UUID.fromString(id), userId)
                 .orElseThrow(() -> new TransactionNotFoundException(id));
     }
 
     @Override
-    public List<TransactionDTO> getAllTransactions() {
-        return transactionRepository.findAll()
-                .stream()
-                .map(this::convertToDTO)
-                .collect(Collectors.toList());
+    public TransactionDTO addTransaction(UUID userId, TransactionDTO transactionDTO) {
+        return convertToDTO(transactionRepository.save(convertToEntity(userId, transactionDTO)));
     }
 
     @Override
-    public TransactionDTO updateTransaction(String id, TransactionDTO transactionDTO) {
-        Transaction existing = transactionRepository.findById(UUID.fromString(id))
-                .orElseThrow(() -> new TransactionNotFoundException(id));
+    public TransactionDTO getTransactionById(UUID userId, String id) {
+        return convertToDTO(findOwned(userId, id));
+    }
 
-        existing.setDescription(transactionDTO.getDescription());
+    @Override
+    public List<TransactionDTO> getAllTransactions(UUID userId) {
+        return transactionRepository.findByUserId(userId).stream().map(this::convertToDTO).toList();
+    }
+
+    @Override
+    public TransactionDTO updateTransaction(UUID userId, String id, TransactionDTO transactionDTO) {
+        Transaction existing = findOwned(userId, id);
+        existing.setDescription(transactionDTO.getDescription().trim());
         existing.setType(transactionDTO.getType());
         existing.setPaymentMethod(transactionDTO.getPaymentMethod());
         existing.setCategory(normalizeCategory(transactionDTO.getCategory()));
         existing.setAmount(transactionDTO.getAmount());
         existing.setDate(transactionDTO.getDate());
-
         return convertToDTO(transactionRepository.save(existing));
     }
 
     @Override
-    public void deleteTransaction(String id) {
-        UUID uuid = UUID.fromString(id);
-        if (!transactionRepository.existsById(uuid)) {
-            throw new TransactionNotFoundException(id);
-        }
-        transactionRepository.deleteById(uuid);
+    public void deleteTransaction(UUID userId, String id) {
+        transactionRepository.delete(findOwned(userId, id));
     }
 
     @Override
-    public List<TransactionDTO> getTransactionsByCategory(String category) {
-        return transactionRepository.findByCategory(category)
-                .stream()
-                .map(this::convertToDTO)
-                .collect(Collectors.toList());
+    public List<TransactionDTO> getTransactionsByCategory(UUID userId, String category) {
+        return transactionRepository.findByUserIdAndCategory(userId, category).stream()
+                .map(this::convertToDTO).toList();
     }
 
     @Override
-    public List<TransactionDTO> getTransactionsByDateRange(LocalDate start, LocalDate end) {
-        return transactionRepository.findByDateBetween(start, end)
-                .stream()
-                .map(this::convertToDTO)
-                .collect(Collectors.toList());
+    public List<TransactionDTO> getTransactionsByDateRange(UUID userId, LocalDate start, LocalDate end) {
+        return transactionRepository.findByUserIdAndDateBetween(userId, start, end).stream()
+                .map(this::convertToDTO).toList();
     }
 }
-

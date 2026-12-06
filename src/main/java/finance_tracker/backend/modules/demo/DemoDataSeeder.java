@@ -13,11 +13,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.UUID;
 
 /**
- * Loads the demo dataset when finsight.demo.seed=true: on every startup and again
- * each night, so the charts always cover the last 12 months up to today.
- * Never enable this against a database with real data: it deletes all transactions first.
+ * Gives the demo account a fresh year of sample data on every startup and again each night,
+ * so the charts always cover the last 12 months up to today. Only the demo account's rows
+ * (and rows from before accounts existed) are replaced; real users' data is never touched.
  */
 @Slf4j
 @Component
@@ -28,13 +29,16 @@ public class DemoDataSeeder {
     private static final long SEED = 2026L;
 
     private final TransactionRepository repository;
+    private final DemoAccount demoAccount;
     private final TransactionTemplate transactionTemplate;
     private final boolean enabled;
 
     public DemoDataSeeder(TransactionRepository repository,
+                          DemoAccount demoAccount,
                           TransactionTemplate transactionTemplate,
-                          @Value("${finsight.demo.seed:false}") boolean enabled) {
+                          @Value("${finsight.demo.seed:true}") boolean enabled) {
         this.repository = repository;
+        this.demoAccount = demoAccount;
         this.transactionTemplate = transactionTemplate;
         this.enabled = enabled;
     }
@@ -54,11 +58,14 @@ public class DemoDataSeeder {
     }
 
     synchronized void reseed() {
+        UUID demoUserId = demoAccount.ensureExists();
         List<Transaction> data = DemoDataGenerator.generate(LocalDate.now(ZONE), MONTHS, SEED);
-        transactionTemplate.executeWithoutResult(status -> {
-            repository.deleteAllInBatch();
+        data.forEach(t -> t.setUserId(demoUserId));
+        Integer removed = transactionTemplate.execute(status -> {
+            int deleted = repository.deleteByUserIdOrUnowned(demoUserId);
             repository.saveAll(data);
+            return deleted;
         });
-        log.info("Demo data loaded: {} transactions", data.size());
+        log.info("Demo data loaded: {} transactions (replaced {})", data.size(), removed);
     }
 }

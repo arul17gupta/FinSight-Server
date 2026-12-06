@@ -4,43 +4,42 @@ import finance_tracker.backend.modules.analytics.dto.AnalyticsDTO;
 import finance_tracker.backend.modules.analytics.dto.InsightsDTO;
 import finance_tracker.backend.modules.analytics.dto.MonthlyAnalyticsDTO;
 import finance_tracker.backend.modules.analytics.services.AnalyticsService;
+import finance_tracker.backend.modules.auth.security.AuthUser;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/** Analytics over the signed-in user's own transactions. */
 @RestController
 @RequestMapping("/api/analytics")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class AnalyticsController {
+
+    private static final int MAX_MONTHS = 24;
 
     private final AnalyticsService analyticsService;
 
     @GetMapping
-    public ResponseEntity<AnalyticsDTO> getOverallAnalytics() {
-        return ResponseEntity.ok(analyticsService.getOverallAnalytics());
+    public AnalyticsDTO getOverallAnalytics(@AuthenticationPrincipal AuthUser user) {
+        return analyticsService.getOverallAnalytics(user.id());
     }
 
     @GetMapping("/monthly")
-    public ResponseEntity<List<MonthlyAnalyticsDTO>> getMonthlyAnalytics(
-            @RequestParam(defaultValue = "6") int months) {
-        return ResponseEntity.ok(analyticsService.getMonthlyAnalytics(months));
+    public List<MonthlyAnalyticsDTO> getMonthlyAnalytics(@AuthenticationPrincipal AuthUser user,
+                                                         @RequestParam(defaultValue = "6") int months) {
+        return analyticsService.getMonthlyAnalytics(user.id(), Math.max(1, Math.min(months, MAX_MONTHS)));
     }
 
     @GetMapping("/category/{category}")
-    public ResponseEntity<AnalyticsDTO> getCategoryAnalytics(@PathVariable String category) {
-        return ResponseEntity.ok(analyticsService.getCategoryAnalytics(category));
+    public AnalyticsDTO getCategoryAnalytics(@AuthenticationPrincipal AuthUser user,
+                                             @PathVariable String category) {
+        return analyticsService.getCategoryAnalytics(user.id(), category);
     }
 
     @GetMapping("/insights")
-    public ResponseEntity<InsightsDTO> getInsights() {
-        return ResponseEntity.ok(analyticsService.getInsights());
-    }
-
-    @GetMapping("/health")
-    public String healthCheck() {
-        return "Analytics service is running";
+    public InsightsDTO getInsights(@AuthenticationPrincipal AuthUser user) {
+        return analyticsService.getInsights(user.id());
     }
 }

@@ -24,27 +24,31 @@
 
 ## ✨ Features
 
-- **RESTful API** — CRUD for transactions, plus filtering by category and date range
+- **Accounts and roles** — Spring Security with JWT sign-in; `USER` (own data only), `ADMIN` (plus the user list) and `DEMO` (read-only)
+- **Recruiter demo** — one call (`POST /api/auth/demo`) signs in to a shared read-only account with a year of sample data, no sign-up
+- **RESTful API** — CRUD for the signed-in user's transactions, plus filtering by category and date range, with request validation
 - **Layered design** — controller → service (interface + implementation) → Spring Data JPA repository
 - **Analytics engine** — totals, spending by category and payment method, monthly income vs expense trends
 - **Financial health score and tips** — rule-based, from savings rate and top spending category
-- **Demo mode** — loads a year of realistic sample data (refreshed nightly) and can run read-only
+- **Demo data** — a year of realistic sample data for the demo account, refreshed nightly; other users' data is never touched
 - **SMS simulator** — Python script with sample SMS templates from BOI, SBI, HDFC and ICICI
 - **Health check** — `/api/health` for Render and the monitoring script
 
-**Roadmap:** JWT sign-in with user/admin roles (Spring Security), LLM-generated spending summaries, per-bank SMS parsers.
+**Roadmap:** budgets with alerts, CSV import/export, LLM-generated spending summaries, per-bank SMS parsers, an API key for the Android app.
 
 ## 🏗️ Architecture
 
 ```
 src/main/java/finance_tracker/backend/
 ├── modules/
-│   ├── transaction/        # Transaction CRUD, DTOs, not-found exception
+│   ├── auth/               # Users, JWT service and filter, SecurityConfig, sign-up/sign-in
+│   ├── admin/              # Admin-only user list
+│   ├── transaction/        # Transaction CRUD scoped to the owner, DTO validation
 │   ├── analytics/          # Analytics aggregation, health score and tips
-│   └── demo/               # Sample-data generator, nightly reset, read-only filter
+│   └── demo/               # Demo account, sample-data generator, nightly refresh
 ├── core/
 │   ├── config/             # CORS configuration
-│   └── exception/          # Global error handling (404 / 400)
+│   └── exception/          # Global error handling: {"error": "..."} for 400/401/403/404/409
 └── BackendApplication.java
 ```
 
@@ -67,7 +71,14 @@ export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/finsight_db
 export SPRING_DATASOURCE_USERNAME=your_username
 export SPRING_DATASOURCE_PASSWORD=your_password
 ```
-Optional demo settings: `FINSIGHT_DEMO_SEED=true` loads a year of sample data on startup and nightly (**it deletes existing transactions first**), and `FINSIGHT_DEMO_READ_ONLY=true` rejects every write request.
+Optional settings:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `JWT_SECRET` | random at startup | Signing key for sign-in tokens. Set any long random string so sign-ins survive restarts |
+| `JWT_TTL_HOURS` | `24` | How long a sign-in lasts |
+| `FINSIGHT_ADMIN_EMAIL` | empty | The account that signs up with this email becomes `ADMIN` |
+| `FINSIGHT_DEMO_SEED` | `true` | Refresh the demo account's sample data on startup and nightly |
 
 ### 3. Run
 ```bash
@@ -75,7 +86,13 @@ Optional demo settings: `FINSIGHT_DEMO_SEED=true` loads a year of sample data on
 ```
 Server starts at `http://localhost:8080`
 
-### 4. Seed Data (Optional)
+### 4. Test
+```bash
+./mvnw test   # unit tests plus role tests against in-memory H2; no database needed
+```
+
+### 5. Simulator data (optional)
+The simulator posts without signing in, so it needs an API key or token first (not built yet).
 ```bash
 pip install -r requirements.txt
 python python_monitor.py --seed --count 30    # Seed 30 days of transactions
@@ -84,11 +101,22 @@ python python_monitor.py --real-sms           # Process real BOI SMS samples
 
 ## 📡 API Endpoints
 
-### Transactions
+Everything except the auth and health endpoints needs `Authorization: Bearer <token>`. Errors come back as `{"error": "message"}`.
+
+### Auth
 | Method | Endpoint | Description |
 |--------|---------|-------------|
-| `GET` | `/api/transactions` | List all transactions |
-| `GET` | `/api/transactions/{id}` | Get one transaction (404 if missing) |
+| `POST` | `/api/auth/register` | `{name, email, password}` → token, user, permissions |
+| `POST` | `/api/auth/login` | `{email, password}` → token, user, permissions |
+| `POST` | `/api/auth/demo` | Recruiter view: token for the read-only demo account |
+| `GET` | `/api/auth/me` | Current user and permissions, with a fresh token |
+| `GET` | `/api/admin/users` | ADMIN only: users with their transaction counts |
+
+### Transactions (the signed-in user's own; writes need USER or ADMIN)
+| Method | Endpoint | Description |
+|--------|---------|-------------|
+| `GET` | `/api/transactions` | List your transactions |
+| `GET` | `/api/transactions/{id}` | Get one transaction (404 if missing or not yours) |
 | `POST` | `/api/transactions` | Create transaction |
 | `PUT` | `/api/transactions/{id}` | Update transaction |
 | `DELETE` | `/api/transactions/{id}` | Delete transaction |
@@ -107,7 +135,6 @@ python python_monitor.py --real-sms           # Process real BOI SMS samples
 | Method | Endpoint | Description |
 |--------|---------|-------------|
 | `GET` | `/api/health` | Health check |
-| `GET` | `/api/config` | Tells the web app whether the demo is read-only |
 
 ## 🧪 SMS Simulator
 
@@ -130,10 +157,11 @@ Includes sample SMS templates from Bank of India, SBI, HDFC and ICICI, parsed wi
 
 | Component | Technology |
 |-----------|-----------|
-| Framework | Spring Boot 3.5.3 |
+| Framework | Spring Boot 3.5.3, Spring Security 6, JJWT |
 | Language | Java 17 |
 | Database | PostgreSQL + Spring Data JPA |
 | Build | Maven |
+| Tests | JUnit 5, MockMvc, H2 |
 | Code Gen | Lombok |
 | Simulator | Python 3 + Requests |
 
@@ -162,8 +190,8 @@ You can use **[Neon.tech](https://neon.tech)** (100% free PostgreSQL) or Render'
    | `SPRING_DATASOURCE_PASSWORD` | `<db-password>` |
    | `SPRING_JPA_HIBERNATE_DDL_AUTO` | `update` |
    | `JAVA_TOOL_OPTIONS` | `-Xmx380m -Xms256m` |
-   | `FINSIGHT_DEMO_SEED` | `true` for the public demo only (wipes and reloads sample data) |
-   | `FINSIGHT_DEMO_READ_ONLY` | `true` for the public demo only |
+   | `JWT_SECRET` | any long random string (keeps people signed in across restarts) |
+   | `FINSIGHT_ADMIN_EMAIL` | optional: your email, to become ADMIN when you sign up |
 5. Click **Create Web Service**.
 6. Once deployed, test your health check at: `https://<your-service>.onrender.com/api/health`
 

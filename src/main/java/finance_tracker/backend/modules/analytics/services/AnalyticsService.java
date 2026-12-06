@@ -22,8 +22,8 @@ public class AnalyticsService {
 
     private final TransactionRepository transactionRepository;
 
-    public AnalyticsDTO getOverallAnalytics() {
-        List<Transaction> allTransactions = transactionRepository.findAll();
+    public AnalyticsDTO getOverallAnalytics(UUID userId) {
+        List<Transaction> allTransactions = transactionRepository.findByUserId(userId);
         
         if (allTransactions.isEmpty()) {
             return AnalyticsDTO.builder()
@@ -76,8 +76,8 @@ public class AnalyticsService {
                 .build();
     }
 
-    public List<MonthlyAnalyticsDTO> getMonthlyAnalytics(int months) {
-        List<Transaction> allTransactions = transactionRepository.findAll();
+    public List<MonthlyAnalyticsDTO> getMonthlyAnalytics(UUID userId, int months) {
+        List<Transaction> allTransactions = transactionRepository.findByUserId(userId);
         List<MonthlyAnalyticsDTO> monthlyAnalytics = new ArrayList<>();
 
         LocalDate currentDate = LocalDate.now();
@@ -111,8 +111,8 @@ public class AnalyticsService {
         return monthlyAnalytics;
     }
 
-    public AnalyticsDTO getCategoryAnalytics(String category) {
-        List<Transaction> categoryTransactions = transactionRepository.findAll().stream()
+    public AnalyticsDTO getCategoryAnalytics(UUID userId, String category) {
+        List<Transaction> categoryTransactions = transactionRepository.findByUserId(userId).stream()
                 .filter(t -> category.equalsIgnoreCase(t.getCategory()))
                 .collect(Collectors.toList());
 
@@ -234,8 +234,8 @@ public class AnalyticsService {
                 ));
     }
 
-    public InsightsDTO getInsights() {
-        List<Transaction> allTransactions = transactionRepository.findAll();
+    public InsightsDTO getInsights(UUID userId) {
+        List<Transaction> allTransactions = transactionRepository.findByUserId(userId);
 
         if (allTransactions.isEmpty()) {
             return InsightsDTO.builder()
