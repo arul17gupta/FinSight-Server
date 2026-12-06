@@ -1,6 +1,6 @@
 <h1 align="center">🖥️ FinSight-Server</h1>
 <p align="center">
-  <em>Backend REST API & AI Analytics Engine for the FinSight platform</em>
+  <em>Backend REST API & analytics engine for the FinSight platform</em>
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
 
 > **FinSight** is a multi-repo project. See all components:
 > - 📦 [**FinSight**](https://github.com/arul17gupta/FinSight) — Umbrella repo & project overview
-> - 🖥️ [**FinSight-Server**](https://github.com/arul17gupta/FinSight-Server) — Backend API & AI Engine *(you are here)*
+> - 🖥️ [**FinSight-Server**](https://github.com/arul17gupta/FinSight-Server) — Backend API & analytics *(you are here)*
 > - 🎨 [**FinSight-Web**](https://github.com/arul17gupta/FinSight-Web) — Analytics Dashboard
 > - 📱 [**FinSight-Android**](https://github.com/arul17gupta/FinSight-Android) — SMS Ingestion Service
 
@@ -24,23 +24,27 @@
 
 ## ✨ Features
 
-- **RESTful API** — Full CRUD for transactions with pagination and filtering
-- **Role-Based Access Control** — JWT authentication with Admin/User role separation via Spring Security
-- **Analytics Engine** — Real-time aggregation of spending data across categories, payment methods, and time periods
-- **AI-Powered Insights** — Spending pattern analysis, anomaly detection, and predictive budgeting
-- **Multi-Bank SMS Simulator** — Python-based simulator supporting BOI, SBI, HDFC, ICICI SMS formats
-- **Health Monitoring** — Built-in health check endpoints with continuous monitoring daemon
+- **RESTful API** — CRUD for transactions, plus filtering by category and date range
+- **Layered design** — controller → service (interface + implementation) → Spring Data JPA repository
+- **Analytics engine** — totals, spending by category and payment method, monthly income vs expense trends
+- **Financial health score and tips** — rule-based, from savings rate and top spending category
+- **Demo mode** — loads a year of realistic sample data (refreshed nightly) and can run read-only
+- **SMS simulator** — Python script with sample SMS templates from BOI, SBI, HDFC and ICICI
+- **Health check** — `/api/health` for Render and the monitoring script
+
+**Roadmap:** JWT sign-in with user/admin roles (Spring Security), LLM-generated spending summaries, per-bank SMS parsers.
 
 ## 🏗️ Architecture
 
 ```
 src/main/java/finance_tracker/backend/
 ├── modules/
-│   ├── transaction/        # Transaction CRUD & DTOs
-│   └── analytics/          # Analytics aggregation & AI insights
+│   ├── transaction/        # Transaction CRUD, DTOs, not-found exception
+│   ├── analytics/          # Analytics aggregation, health score and tips
+│   └── demo/               # Sample-data generator, nightly reset, read-only filter
 ├── core/
-│   ├── config/             # CORS, Security, JWT configuration
-│   └── security/           # RBAC filters & role management
+│   ├── config/             # CORS configuration
+│   └── exception/          # Global error handling (404 / 400)
 └── BackendApplication.java
 ```
 
@@ -57,14 +61,13 @@ createdb finsight_db
 ```
 
 ### 2. Configure
-Update `src/main/resources/application.yml`:
-```yaml
-spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5432/finsight_db
-    username: your_username
-    password: your_password
+Set the database connection with environment variables (defaults point at a local PostgreSQL):
+```bash
+export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/finsight_db
+export SPRING_DATASOURCE_USERNAME=your_username
+export SPRING_DATASOURCE_PASSWORD=your_password
 ```
+Optional demo settings: `FINSIGHT_DEMO_SEED=true` loads a year of sample data on startup and nightly (**it deletes existing transactions first**), and `FINSIGHT_DEMO_READ_ONLY=true` rejects every write request.
 
 ### 3. Run
 ```bash
@@ -82,22 +85,29 @@ python python_monitor.py --real-sms           # Process real BOI SMS samples
 ## 📡 API Endpoints
 
 ### Transactions
-| Method | Endpoint | Description | Auth |
-|--------|---------|-------------|------|
-| `GET` | `/api/transactions` | List all transactions | User |
-| `POST` | `/api/transactions` | Create transaction | User |
+| Method | Endpoint | Description |
+|--------|---------|-------------|
+| `GET` | `/api/transactions` | List all transactions |
+| `GET` | `/api/transactions/{id}` | Get one transaction (404 if missing) |
+| `POST` | `/api/transactions` | Create transaction |
+| `PUT` | `/api/transactions/{id}` | Update transaction |
+| `DELETE` | `/api/transactions/{id}` | Delete transaction |
+| `GET` | `/api/transactions/category/{category}` | Filter by category |
+| `GET` | `/api/transactions/date-range?startDate=&endDate=` | Filter by date range |
 
 ### Analytics
-| Method | Endpoint | Description | Auth |
-|--------|---------|-------------|------|
-| `GET` | `/api/analytics` | Overall analytics summary | User |
-| `GET` | `/api/analytics/monthly?months=6` | Monthly trends | User |
-| `GET` | `/api/analytics/category/{category}` | Category breakdown | User |
+| Method | Endpoint | Description |
+|--------|---------|-------------|
+| `GET` | `/api/analytics` | Overall analytics summary |
+| `GET` | `/api/analytics/monthly?months=6` | Monthly trends |
+| `GET` | `/api/analytics/category/{category}` | Category breakdown |
+| `GET` | `/api/analytics/insights` | Health score and spending tips |
 
 ### System
-| Method | Endpoint | Description | Auth |
-|--------|---------|-------------|------|
-| `GET` | `/api/health` | Health check | Public |
+| Method | Endpoint | Description |
+|--------|---------|-------------|
+| `GET` | `/api/health` | Health check |
+| `GET` | `/api/config` | Tells the web app whether the demo is read-only |
 
 ## 🧪 SMS Simulator
 
@@ -114,7 +124,7 @@ python python_monitor.py --simulate-sms
 python python_monitor.py --seed --count 30
 ```
 
-Supports templates from **4+ banks**: Bank of India, SBI, HDFC, ICICI
+Includes sample SMS templates from Bank of India, SBI, HDFC and ICICI, parsed with a shared set of regex rules.
 
 ## 🛠️ Tech Stack
 
@@ -123,7 +133,6 @@ Supports templates from **4+ banks**: Bank of India, SBI, HDFC, ICICI
 | Framework | Spring Boot 3.5.3 |
 | Language | Java 17 |
 | Database | PostgreSQL + Spring Data JPA |
-| Auth | Spring Security + JWT + RBAC |
 | Build | Maven |
 | Code Gen | Lombok |
 | Simulator | Python 3 + Requests |
@@ -153,6 +162,8 @@ You can use **[Neon.tech](https://neon.tech)** (100% free PostgreSQL) or Render'
    | `SPRING_DATASOURCE_PASSWORD` | `<db-password>` |
    | `SPRING_JPA_HIBERNATE_DDL_AUTO` | `update` |
    | `JAVA_TOOL_OPTIONS` | `-Xmx380m -Xms256m` |
+   | `FINSIGHT_DEMO_SEED` | `true` for the public demo only (wipes and reloads sample data) |
+   | `FINSIGHT_DEMO_READ_ONLY` | `true` for the public demo only |
 5. Click **Create Web Service**.
 6. Once deployed, test your health check at: `https://<your-service>.onrender.com/api/health`
 
