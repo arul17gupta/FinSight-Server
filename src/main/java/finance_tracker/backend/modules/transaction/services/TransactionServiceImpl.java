@@ -2,6 +2,7 @@ package finance_tracker.backend.modules.transaction.services;
 
 import finance_tracker.backend.modules.transaction.dto.TransactionDTO;
 import finance_tracker.backend.modules.transaction.entities.Transaction;
+import finance_tracker.backend.modules.transaction.exception.TransactionNotFoundException;
 import finance_tracker.backend.modules.transaction.repositories.TransactionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -34,10 +35,15 @@ public class TransactionServiceImpl implements TransactionService {
                 .description(dto.getDescription())
                 .type(dto.getType())
                 .paymentMethod(dto.getPaymentMethod())
-                .category(dto.getCategory())
+                .category(normalizeCategory(dto.getCategory()))
                 .amount(dto.getAmount())
                 .date(dto.getDate())
                 .build();
+    }
+
+    // The Android app and SMS simulator send "Other"; the web app uses "Others".
+    private String normalizeCategory(String category) {
+        return "Other".equalsIgnoreCase(category) ? "Others" : category;
     }
 
     @Override
@@ -50,7 +56,7 @@ public class TransactionServiceImpl implements TransactionService {
     public TransactionDTO getTransactionById(String id) {
         return transactionRepository.findById(UUID.fromString(id))
                 .map(this::convertToDTO)
-                .orElseThrow(() -> new RuntimeException("Transaction not found with id: " + id));
+                .orElseThrow(() -> new TransactionNotFoundException(id));
     }
 
     @Override
@@ -64,12 +70,12 @@ public class TransactionServiceImpl implements TransactionService {
     @Override
     public TransactionDTO updateTransaction(String id, TransactionDTO transactionDTO) {
         Transaction existing = transactionRepository.findById(UUID.fromString(id))
-                .orElseThrow(() -> new RuntimeException("Transaction not found with id: " + id));
+                .orElseThrow(() -> new TransactionNotFoundException(id));
 
         existing.setDescription(transactionDTO.getDescription());
         existing.setType(transactionDTO.getType());
         existing.setPaymentMethod(transactionDTO.getPaymentMethod());
-        existing.setCategory(transactionDTO.getCategory());
+        existing.setCategory(normalizeCategory(transactionDTO.getCategory()));
         existing.setAmount(transactionDTO.getAmount());
         existing.setDate(transactionDTO.getDate());
 
@@ -80,7 +86,7 @@ public class TransactionServiceImpl implements TransactionService {
     public void deleteTransaction(String id) {
         UUID uuid = UUID.fromString(id);
         if (!transactionRepository.existsById(uuid)) {
-            throw new RuntimeException("Transaction not found with id: " + id);
+            throw new TransactionNotFoundException(id);
         }
         transactionRepository.deleteById(uuid);
     }

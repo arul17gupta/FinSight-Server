@@ -177,8 +177,10 @@ public class AnalyticsService {
                 .setScale(2, RoundingMode.HALF_UP);
     }
 
+    // Spending only: income must not be added into category totals
     private Map<String, BigDecimal> calculateCategoryBreakdown(List<Transaction> transactions) {
         return transactions.stream()
+                .filter(t -> t.getType() == TransactionType.EXPENSE)
                 .collect(Collectors.groupingBy(
                         t -> t.getCategory() != null ? t.getCategory() : "Unknown",
                         Collectors.reducing(BigDecimal.ZERO,
@@ -215,8 +217,10 @@ public class AnalyticsService {
                 ));
     }
 
+    // Spending only, like the category breakdown
     private Map<String, BigDecimal> calculatePaymentMethodBreakdown(List<Transaction> transactions) {
         return transactions.stream()
+                .filter(t -> t.getType() == TransactionType.EXPENSE)
                 .collect(Collectors.groupingBy(
                         t -> t.getPaymentMethod() != null ? t.getPaymentMethod().toString() : "Unknown",
                         Collectors.reducing(BigDecimal.ZERO,
